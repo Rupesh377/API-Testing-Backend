@@ -7,7 +7,6 @@ import com.rupesh.Postman.Clone.Authentication.Entity.User;
 import com.rupesh.Postman.Clone.Authentication.Repository.ForgetPasswordTokenRepository;
 import com.rupesh.Postman.Clone.Authentication.Repository.UserRepository;
 import com.rupesh.Postman.Clone.Exception.BadRequestException;
-import com.rupesh.Postman.Clone.Exception.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,8 +26,7 @@ public class ForgetPasswordService {
     private final PasswordEncoder passwordEncoder;
 
     public void forgotPassword(ForgetPasswordRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElse(null);
+        User user = userRepository.findByEmail(request.getEmail()).orElse(null);
         if (user == null) {
             return;
         }
@@ -41,10 +39,9 @@ public class ForgetPasswordService {
                         .user(user)
                         .expiryDate(Instant.now().plusSeconds(900))
                         .build();
-
+        tokenRepository.deleteByUser(user);
         tokenRepository.save(forgotPasswordToken);
         String link = "http://localhost:5173/reset-password?token=" + token;
-
         emailService.sendPasswordResetEmail(user.getEmail(), link);
     }
 

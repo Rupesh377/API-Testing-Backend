@@ -27,6 +27,7 @@ public class RefreshTokenService {
     public RefreshToken createRefreshToken(User user) {
 
         refreshTokenRepository.deleteByUser(user);
+        refreshTokenRepository.flush();
         String token = jwtService.generateRefreshToken(user);
         RefreshToken refreshToken = RefreshToken.builder()
                 .token(token)
@@ -59,6 +60,7 @@ public class RefreshTokenService {
         refreshToken.setRevoked(true);
         refreshTokenRepository.save(refreshToken);
     }
+
 
     public void deleteRefreshToken(User user) {
         refreshTokenRepository.deleteByUser(user);

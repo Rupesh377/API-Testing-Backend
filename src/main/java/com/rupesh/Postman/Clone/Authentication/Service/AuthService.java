@@ -5,19 +5,19 @@ import com.rupesh.Postman.Clone.Authentication.Entity.RefreshToken;
 import com.rupesh.Postman.Clone.Authentication.Entity.User;
 import com.rupesh.Postman.Clone.Authentication.Enum.AuthProvider;
 import com.rupesh.Postman.Clone.Authentication.Enum.Role;
+import com.rupesh.Postman.Clone.Authentication.Repository.RefreshTokenRepository;
 import com.rupesh.Postman.Clone.Authentication.Repository.UserRepository;
 import com.rupesh.Postman.Clone.Exception.BadRequestException;
 import com.rupesh.Postman.Clone.Exception.DuplicateResourceException;
 import com.rupesh.Postman.Clone.Exception.ResourceNotFoundException;
+import org.springframework.security.authentication.BadCredentialsException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +26,7 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
@@ -66,17 +67,30 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest request) {
 
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
-
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(()->new ResourceNotFoundException("User not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
 
         if (user.getProvider() != AuthProvider.LOCAL) {
             throw new BadRequestException("Please login using " + user.getProvider());
         }
 
+//        if (!user.isEmailVerified()) {
+//            throw new BadRequestException("Please verify your email before logging in.");
+//        }
+
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            request.getEmail(),
+                            request.getPassword()));
+        } catch (BadCredentialsException e) {
+            throw new BadRequestException("Invalid email or password");
+        }
+
+        refreshTokenRepository.deleteByUser(user);
+
         String accessToken = jwtService.generateAccessToken(user);
+
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
 
         return AuthResponse.builder()
@@ -96,8 +110,15 @@ public class AuthService {
     public AuthResponse refreshToken(RefreshTokenRequest request) {
 
         RefreshToken refreshToken = refreshTokenService.verifyRefreshToken(request.getRefreshToken());
+
         User user = refreshToken.getUser();
+
+//        if (!user.isEmailVerified()) {
+//            throw new BadRequestException("Please verify your email before refreshing tokens.");
+//        }
+
         String accessToken = jwtService.generateAccessToken(user);
+
         RefreshToken newRefreshToken = refreshTokenService.createRefreshToken(user);
 
         return AuthResponse.builder()
